@@ -1,5 +1,6 @@
 import sys
 import io
+import signal
 import threading
 import time
 import queue
@@ -28,7 +29,7 @@ SILENCE_THRESHOLD = 0.01     # RMS energy below this = silence
 SILENCE_DURATION = 1.0       # seconds of silence to mark end of utterance
 MIN_SPEECH_DURATION = 0.3    # ignore utterances shorter than this
 TOGGLE_HOTKEY = "ctrl+shift+space"
-WHISPER_MODEL = "tiny"       # tiny/base/small/medium/large
+WHISPER_MODEL = "medium"     # tiny/base/small/medium/large-v2/large-v3
 ZED_FOCUS_SHORTCUT = "ctrl+shift+/"
 PASTE_DELAY = 0.4            # seconds to wait after focusing before pasting
 
@@ -53,7 +54,7 @@ class VoiceToText:
         self._stop = threading.Event()
 
         log("Loading Whisper model (this may take a moment)...")
-        self.model = WhisperModel(WHISPER_MODEL, device="cpu", compute_type="int8")
+        self.model = WhisperModel(WHISPER_MODEL, device="cuda", compute_type="float16")
         log(f"Model '{WHISPER_MODEL}' ready. Listening...")
 
     # ------------------------------------------------------------------ #
@@ -125,7 +126,7 @@ class VoiceToText:
 
     def _transcribe_and_paste(self, audio: np.ndarray):
         try:
-            segments, _ = self.model.transcribe(audio, language="en", vad_filter=True, repetition_penalty=1.3, no_repeat_ngram_size=3)
+            segments, _ = self.model.transcribe(audio, language="en", vad_filter=True, repetition_penalty=1.3, no_repeat_ngram_size=3, beam_size=10, initial_prompt="Transcribe with proper punctuation, full stops, and commas.")
             text = " ".join(seg.text.strip() for seg in segments).strip()
         except Exception as exc:
             log(f"Transcription error: {exc}")
@@ -136,11 +137,9 @@ class VoiceToText:
 
         log(f">> {text}")
         pyperclip.copy(text)
-
-        # Focus the Zed chat window, then paste
-        keyboard.send(ZED_FOCUS_SHORTCUT)
+        keyboard.send("ctrl+shift+/")
         time.sleep(PASTE_DELAY)
-        keyboard.send("ctrl+v")
+        keyboard.write(text + " ")
 
     # ------------------------------------------------------------------ #
     #  Entry point                                                         #
@@ -148,6 +147,7 @@ class VoiceToText:
 
     def run(self):
         keyboard.add_hotkey(TOGGLE_HOTKEY, self.toggle)
+        signal.signal(signal.SIGINT, lambda *_: self._quit(self.icon))
 
         # VAD / segmentation thread
         threading.Thread(target=self._process_audio, daemon=True).start()

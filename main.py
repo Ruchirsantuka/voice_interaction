@@ -29,7 +29,7 @@ CHUNK_DURATION = 0.03        # 30ms per audio chunk
 SILENCE_THRESHOLD = 0.01     # RMS energy below this = silence
 SILENCE_DURATION = 1.0       # seconds of silence to mark end of utterance
 MIN_SPEECH_DURATION = 0.3    # ignore utterances shorter than this
-TOGGLE_HOTKEY = "ctrl+shift+space"
+TOGGLE_HOTKEY = "f9"
 WHISPER_MODEL = "medium"     # tiny/base/small/medium/large-v2/large-v3
 ZED_FOCUS_SHORTCUT = "ctrl+shift+/"
 PASTE_DELAY = 0.5            # seconds to wait after focusing before pasting
@@ -53,6 +53,7 @@ class VoiceToText:
         self.audio_queue: queue.Queue = queue.Queue()
         self.icon: pystray.Icon | None = None
         self._stop = threading.Event()
+        self._paste_lock = threading.Lock()
 
         log("Loading Whisper model (this may take a moment)...")
         self.model = WhisperModel(WHISPER_MODEL, device="cuda", compute_type="float16")
@@ -137,9 +138,10 @@ class VoiceToText:
             return
 
         log(f">> {text}")
-        pyautogui.hotkey('ctrl', 'shift', '.')
-        time.sleep(PASTE_DELAY)
-        keyboard.write(text + " ")
+        with self._paste_lock:
+            pyautogui.hotkey('ctrl', 'shift', '.')
+            time.sleep(PASTE_DELAY)
+            keyboard.write(text + " ")
 
     # ------------------------------------------------------------------ #
     #  Entry point                                                         #

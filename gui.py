@@ -51,6 +51,7 @@ class FloatingGUI:
         self._build_ui()
         self._setup_tray()
         self._setup_drag()
+        self.root.after(100, self._start)
 
         self.root.mainloop()
 

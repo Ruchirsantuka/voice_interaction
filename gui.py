@@ -1,22 +1,22 @@
 import tkinter as tk
-import subprocess
 import threading
 import sys
 import os
 import pystray
 from PIL import Image, ImageDraw
 
-MAIN_SCRIPT = os.path.join(os.path.dirname(__file__), "main.py")
+sys.path.insert(0, os.path.dirname(__file__))
+from main import VoiceToText
 
 COLORS = {
-    "bg":       "#1e1e2e",
-    "fg":       "#cdd6f4",
-    "btn":      "#313244",
-    "btn_hover":"#45475a",
-    "green":    "#a6e3a1",
-    "orange":   "#fab387",
-    "red":      "#f38ba8",
-    "gray":     "#6c7086",
+    "bg":        "#1e1e2e",
+    "fg":        "#cdd6f4",
+    "btn":       "#313244",
+    "btn_hover": "#45475a",
+    "green":     "#a6e3a1",
+    "orange":    "#fab387",
+    "red":       "#f38ba8",
+    "gray":      "#6c7086",
 }
 
 def make_tray_icon(state: str) -> Image.Image:
@@ -32,19 +32,18 @@ def make_tray_icon(state: str) -> Image.Image:
 
 class FloatingGUI:
     def __init__(self):
-        self.process = None
+        self.vtt: VoiceToText | None = None
         self.paused = False
         self._drag_x = 0
         self._drag_y = 0
 
         self.root = tk.Tk()
-        self.root.overrideredirect(True)          # no title bar
+        self.root.overrideredirect(True)
         self.root.attributes("-topmost", True)
         self.root.attributes("-alpha", 0.93)
         self.root.configure(bg=COLORS["bg"])
         self.root.resizable(False, False)
 
-        # Position: top-right corner
         sw = self.root.winfo_screenwidth()
         self.root.geometry(f"210x90+{sw - 230}+20")
 
@@ -60,14 +59,13 @@ class FloatingGUI:
     # ------------------------------------------------------------------ #
 
     def _build_ui(self):
-        # Top bar: dot + status + hide + close
         top = tk.Frame(self.root, bg=COLORS["bg"])
         top.pack(fill="x", padx=8, pady=(8, 2))
 
         self.dot = tk.Label(top, text="⬤", fg=COLORS["gray"], bg=COLORS["bg"], font=("Segoe UI", 10))
         self.dot.pack(side="left")
 
-        self.status_var = tk.StringVar(value="Stopped")
+        self.status_var = tk.StringVar(value="Loading...")
         tk.Label(top, textvariable=self.status_var, fg=COLORS["fg"], bg=COLORS["bg"],
                  font=("Segoe UI", 9)).pack(side="left", padx=6)
 
@@ -79,11 +77,10 @@ class FloatingGUI:
                   font=("Segoe UI", 9), bd=0, padx=2,
                   command=self._quit, cursor="hand2").pack(side="right")
 
-        # Buttons row
         btn_row = tk.Frame(self.root, bg=COLORS["bg"])
         btn_row.pack(pady=(4, 8))
 
-        self.start_btn = self._make_btn(btn_row, "Start", self.toggle_app)
+        self.start_btn = self._make_btn(btn_row, "Stop", self.toggle_app, enabled=False)
         self.start_btn.pack(side="left", padx=5)
 
         self.pause_btn = self._make_btn(btn_row, "Pause", self.toggle_pause, enabled=False)
@@ -103,7 +100,7 @@ class FloatingGUI:
         return btn
 
     # ------------------------------------------------------------------ #
-    #  Drag support                                                        #
+    #  Drag                                                                #
     # ------------------------------------------------------------------ #
 
     def _setup_drag(self):
@@ -151,41 +148,58 @@ class FloatingGUI:
     # ------------------------------------------------------------------ #
 
     def toggle_app(self):
-        if self.process is None:
+        if self.vtt is None:
             self._start()
         else:
             self._stop()
 
     def _start(self):
-        self.process = subprocess.Popen(
-            [sys.executable, "-u", MAIN_SCRIPT],
-            stdin=subprocess.PIPE,
-            creationflags=subprocess.CREATE_NO_WINDOW if sys.platform == "win32" else 0,
-        )
+        self._set_state("loading")
+        self.start_btn.config(state="disabled")
+        self.pause_btn.config(state="disabled")
+        threading.Thread(target=self._load_and_start, daemon=True).start()
+
+    def _load_and_start(self):
+        try:
+            self.vtt = VoiceToText()
+            self.vtt.on_toggle = self._on_vtt_toggle
+            self.vtt.start()
+            self.root.after(0, self._on_started)
+        except Exception as exc:
+            self.root.after(0, lambda: self._on_start_failed(str(exc)))
+
+    def _on_started(self):
         self.paused = False
         self._set_state("listening")
-        self.start_btn.config(text="Stop")
+        self.start_btn.config(text="Stop", state="normal")
         self.pause_btn.config(state="normal", text="Pause")
-        threading.Thread(target=self._watch, daemon=True).start()
+
+    def _on_start_failed(self, err):
+        from main import log
+        log(f"Failed to start: {err}")
+        self.vtt = None
+        self._set_state("stopped")
+        self.start_btn.config(text="Start", state="normal")
 
     def _stop(self):
-        if self.process:
-            self.process.terminate()
-            self.process = None
+        if self.vtt:
+            self.vtt.stop()
+            self.vtt = None
         self.paused = False
         self._set_state("stopped")
-        self.start_btn.config(text="Start")
+        self.start_btn.config(text="Start", state="normal")
         self.pause_btn.config(state="disabled", text="Pause")
 
     def toggle_pause(self):
-        if self.process is None:
+        if self.vtt is None:
             return
-        try:
-            self.process.stdin.write(b"toggle\n")
-            self.process.stdin.flush()
-        except OSError:
-            return
-        self.paused = not self.paused
+        self.vtt.toggle()
+
+    def _on_vtt_toggle(self, listening: bool):
+        self.paused = not listening
+        self.root.after(0, self._sync_pause_ui)
+
+    def _sync_pause_ui(self):
         if self.paused:
             self._set_state("paused")
             self.pause_btn.config(text="Resume")
@@ -194,16 +208,12 @@ class FloatingGUI:
             self.pause_btn.config(text="Pause")
 
     def _set_state(self, state: str):
-        labels = {"listening": "Listening", "paused": "Paused", "stopped": "Stopped"}
-        colors = {"listening": COLORS["green"], "paused": COLORS["orange"], "stopped": COLORS["gray"]}
+        labels  = {"listening": "Listening", "paused": "Paused", "stopped": "Stopped", "loading": "Loading..."}
+        colors  = {"listening": COLORS["green"], "paused": COLORS["orange"], "stopped": COLORS["gray"], "loading": COLORS["gray"]}
         self.status_var.set(labels[state])
         self.dot.config(fg=colors[state])
-        self._update_tray(state)
-
-    def _watch(self):
-        if self.process:
-            self.process.wait()
-        self.root.after(0, self._stop)
+        if state != "loading":
+            self._update_tray(state)
 
     def _quit(self):
         self._stop()

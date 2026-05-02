@@ -27,7 +27,7 @@ SILENCE_DURATION = 1.0
 MIN_SPEECH_DURATION = 0.3
 MAX_CHUNK_DURATION = 15.0
 TOGGLE_HOTKEY = "f9"
-WHISPER_MODEL = "medium"
+WHISPER_MODEL = "large-v3-turbo"
 PASTE_DELAY = 0.5
 
 
@@ -41,7 +41,7 @@ class VoiceToText:
         self.on_toggle = None  # optional callback(listening: bool)
 
         log("Loading Whisper model (this may take a moment)...")
-        self.model = WhisperModel(WHISPER_MODEL, device="cuda", compute_type="float16")
+        self.model = WhisperModel(WHISPER_MODEL, device="cuda", compute_type="int8_float16")
         log(f"Model '{WHISPER_MODEL}' ready. Listening...")
 
     # ------------------------------------------------------------------ #

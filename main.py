@@ -29,6 +29,7 @@ CHUNK_DURATION = 0.03        # 30ms per audio chunk
 SILENCE_THRESHOLD = 0.01     # RMS energy below this = silence
 SILENCE_DURATION = 1.0       # seconds of silence to mark end of utterance
 MIN_SPEECH_DURATION = 0.3    # ignore utterances shorter than this
+MAX_CHUNK_DURATION = 15.0    # force-flush buffer after this many seconds
 TOGGLE_HOTKEY = "f9"
 WHISPER_MODEL = "medium"     # tiny/base/small/medium/large-v2/large-v3
 ZED_FOCUS_SHORTCUT = "ctrl+shift+/"
@@ -106,6 +107,17 @@ class VoiceToText:
                     buffer = []
                 silence_count = 0
                 buffer.append(chunk)
+                if time.time() - speech_start >= MAX_CHUNK_DURATION:
+                    audio = np.concatenate(buffer, axis=0).flatten().astype(np.float32)
+                    threading.Thread(
+                        target=self._transcribe_and_paste,
+                        args=(audio,),
+                        daemon=True,
+                    ).start()
+                    in_speech = True
+                    speech_start = time.time()
+                    buffer = []
+                    silence_count = 0
             elif in_speech:
                 buffer.append(chunk)
                 silence_count += 1

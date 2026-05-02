@@ -179,7 +179,7 @@ class FloatingGUI:
         if self.process is None:
             return
         import keyboard as kb
-        kb.send("ctrl+shift+space")
+        kb.send("f9")
         self.paused = not self.paused
         if self.paused:
             self._set_state("paused")

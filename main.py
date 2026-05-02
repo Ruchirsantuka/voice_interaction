@@ -19,6 +19,7 @@ import numpy as np
 import sounddevice as sd
 import keyboard
 import pyperclip
+import pyautogui
 import pystray
 from PIL import Image, ImageDraw
 from faster_whisper import WhisperModel
@@ -31,7 +32,7 @@ MIN_SPEECH_DURATION = 0.3    # ignore utterances shorter than this
 TOGGLE_HOTKEY = "ctrl+shift+space"
 WHISPER_MODEL = "medium"     # tiny/base/small/medium/large-v2/large-v3
 ZED_FOCUS_SHORTCUT = "ctrl+shift+/"
-PASTE_DELAY = 0.4            # seconds to wait after focusing before pasting
+PASTE_DELAY = 0.5            # seconds to wait after focusing before pasting
 
 
 def make_icon(listening: bool) -> Image.Image:
@@ -136,10 +137,10 @@ class VoiceToText:
             return
 
         log(f">> {text}")
-        pyperclip.copy(text)
-        keyboard.send("ctrl+shift+/")
+        pyperclip.copy(text + " ")
+        pyautogui.hotkey('ctrl', 'shift', '.')
         time.sleep(PASTE_DELAY)
-        keyboard.write(text + " ")
+        pyautogui.hotkey('ctrl', 'shift', 'v')
 
     # ------------------------------------------------------------------ #
     #  Entry point                                                         #

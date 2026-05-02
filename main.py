@@ -159,8 +159,14 @@ class VoiceToText:
     #  Entry point                                                         #
     # ------------------------------------------------------------------ #
 
+    def _stdin_reader(self):
+        for line in sys.stdin:
+            if line.strip() == "toggle":
+                self.toggle()
+
     def run(self):
         keyboard.add_hotkey(TOGGLE_HOTKEY, self.toggle)
+        threading.Thread(target=self._stdin_reader, daemon=True).start()
 
         # VAD / segmentation thread
         threading.Thread(target=self._process_audio, daemon=True).start()

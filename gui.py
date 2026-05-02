@@ -159,6 +159,7 @@ class FloatingGUI:
     def _start(self):
         self.process = subprocess.Popen(
             [sys.executable, "-u", MAIN_SCRIPT],
+            stdin=subprocess.PIPE,
             creationflags=subprocess.CREATE_NO_WINDOW if sys.platform == "win32" else 0,
         )
         self.paused = False
@@ -179,8 +180,11 @@ class FloatingGUI:
     def toggle_pause(self):
         if self.process is None:
             return
-        import keyboard as kb
-        kb.send("f9")
+        try:
+            self.process.stdin.write(b"toggle\n")
+            self.process.stdin.flush()
+        except OSError:
+            return
         self.paused = not self.paused
         if self.paused:
             self._set_state("paused")

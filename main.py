@@ -137,10 +137,9 @@ class VoiceToText:
             return
 
         log(f">> {text}")
-        pyperclip.copy(text + " ")
         pyautogui.hotkey('ctrl', 'shift', '.')
         time.sleep(PASTE_DELAY)
-        pyautogui.hotkey('ctrl', 'shift', 'v')
+        keyboard.write(text + " ")
 
     # ------------------------------------------------------------------ #
     #  Entry point                                                         #

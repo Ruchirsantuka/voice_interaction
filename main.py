@@ -161,7 +161,6 @@ class VoiceToText:
 
     def run(self):
         keyboard.add_hotkey(TOGGLE_HOTKEY, self.toggle)
-        signal.signal(signal.SIGINT, lambda *_: self._quit(self.icon))
 
         # VAD / segmentation thread
         threading.Thread(target=self._process_audio, daemon=True).start()
@@ -176,7 +175,7 @@ class VoiceToText:
         )
         stream.start()
 
-        # System tray
+        # System tray (run in background thread so main thread stays free for Ctrl+C)
         menu = pystray.Menu(
             pystray.MenuItem(
                 f"Toggle  ({TOGGLE_HOTKEY})",
@@ -194,13 +193,20 @@ class VoiceToText:
             "Voice→Text  (Listening)",
             menu,
         )
-        self.icon.run()  # blocks until quit
+        threading.Thread(target=self.icon.run, daemon=True).start()
 
-        # Cleanup
-        self._stop.set()
-        stream.stop()
-        stream.close()
-        keyboard.unhook_all()
+        try:
+            while not self._stop.is_set():
+                time.sleep(0.1)
+        except KeyboardInterrupt:
+            pass
+        finally:
+            self._stop.set()
+            if self.icon:
+                self.icon.stop()
+            stream.stop()
+            stream.close()
+            keyboard.unhook_all()
 
     def _quit(self, icon: pystray.Icon):
         self._stop.set()

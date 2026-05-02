@@ -1,6 +1,18 @@
+import sys
+import io
 import threading
 import time
 import queue
+
+sys.stdout = io.TextIOWrapper(sys.stdout.buffer, encoding="utf-8", line_buffering=True)
+sys.stderr = io.TextIOWrapper(sys.stderr.buffer, encoding="utf-8", line_buffering=True)
+
+_log_file = open("voice_app.log", "w", encoding="utf-8", buffering=1)
+
+def log(msg: str):
+    print(msg)
+    _log_file.write(msg + "\n")
+    _log_file.flush()
 
 import numpy as np
 import sounddevice as sd
@@ -40,9 +52,9 @@ class VoiceToText:
         self.icon: pystray.Icon | None = None
         self._stop = threading.Event()
 
-        print("Loading Whisper model (this may take a moment)...")
+        log("Loading Whisper model (this may take a moment)...")
         self.model = WhisperModel(WHISPER_MODEL, device="cpu", compute_type="int8")
-        print(f"Model '{WHISPER_MODEL}' ready. Listening...")
+        log(f"Model '{WHISPER_MODEL}' ready. Listening...")
 
     # ------------------------------------------------------------------ #
     #  Toggle                                                              #
@@ -116,13 +128,13 @@ class VoiceToText:
             segments, _ = self.model.transcribe(audio, language="en", vad_filter=True, repetition_penalty=1.3, no_repeat_ngram_size=3)
             text = " ".join(seg.text.strip() for seg in segments).strip()
         except Exception as exc:
-            print(f"Transcription error: {exc}")
+            log(f"Transcription error: {exc}")
             return
 
         if not text:
             return
 
-        print(f">> {text}")
+        log(f">> {text}")
         pyperclip.copy(text)
 
         # Focus the Zed chat window, then paste

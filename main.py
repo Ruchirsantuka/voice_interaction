@@ -150,7 +150,7 @@ class VoiceToText:
 
         log(f">> {text}")
         with self._paste_lock:
-            pyautogui.hotkey('ctrl', 'shift', '.')
+            pyautogui.hotkey('ctrl', 'shift', 'y')
             time.sleep(PASTE_DELAY)
             keyboard.write(text + " ")
 

@@ -7,12 +7,10 @@ import queue
 sys.stdout = io.TextIOWrapper(sys.stdout.buffer, encoding="utf-8", line_buffering=True)
 sys.stderr = io.TextIOWrapper(sys.stderr.buffer, encoding="utf-8", line_buffering=True)
 
-_log_file = open("voice_app.log", "w", encoding="utf-8", buffering=1)
-
 def log(msg: str):
     print(msg)
-    _log_file.write(msg + "\n")
-    _log_file.flush()
+    with open("voice_app.log", "a", encoding="utf-8") as f:
+        f.write(msg + "\n")
 
 import numpy as np
 import sounddevice as sd

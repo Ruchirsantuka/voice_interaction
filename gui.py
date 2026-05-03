@@ -217,8 +217,11 @@ class FloatingGUI:
 
     def _quit(self):
         self._stop()
-        self.tray.stop()
-        self.root.destroy()
+        try:
+            self.tray.stop()
+        except Exception:
+            pass
+        os._exit(0)
 
 
 if __name__ == "__main__":

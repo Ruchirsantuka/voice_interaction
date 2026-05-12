@@ -2,5 +2,8 @@
 echo Installing dependencies...
 pip install -r requirements.txt
 echo.
-echo Done. Run with: python main.py
+echo Setting up VoiceInteraction executable...
+copy /Y venv\Scripts\python.exe venv\Scripts\VoiceInteraction.exe
+echo.
+echo Done. Run with: run.bat
 pause

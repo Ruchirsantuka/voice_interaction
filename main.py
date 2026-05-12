@@ -37,6 +37,10 @@ class VoiceToText:
         self._paste_lock = threading.Lock()
         self._stream = None
         self.on_toggle = None  # optional callback(listening: bool)
+        self._active_transcriptions = 0
+        self._transcription_lock = threading.Lock()
+        self._all_done = threading.Event()
+        self._all_done.set()
 
         log("Loading Whisper model (this may take a moment)...")
         self.model = WhisperModel(WHISPER_MODEL, device="cuda", compute_type="int8_float16")
@@ -67,6 +71,12 @@ class VoiceToText:
             self._stream.close()
             self._stream = None
         keyboard.unhook_all()
+        self._all_done.wait(timeout=5.0)
+        if hasattr(self, "model") and self.model is not None:
+            del self.model
+            self.model = None
+        import gc
+        gc.collect()
 
     def toggle(self):
         self.listening = not self.listening
@@ -133,6 +143,9 @@ class VoiceToText:
     # ------------------------------------------------------------------ #
 
     def _transcribe_and_paste(self, audio: np.ndarray):
+        with self._transcription_lock:
+            self._active_transcriptions += 1
+            self._all_done.clear()
         try:
             segments, _ = self.model.transcribe(
                 audio, language="en", vad_filter=True,
@@ -144,6 +157,11 @@ class VoiceToText:
         except Exception as exc:
             log(f"Transcription error: {exc}")
             return
+        finally:
+            with self._transcription_lock:
+                self._active_transcriptions -= 1
+                if self._active_transcriptions == 0:
+                    self._all_done.set()
 
         if not text:
             return
